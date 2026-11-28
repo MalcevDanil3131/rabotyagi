@@ -1,8 +1,13 @@
 {
     auto_https disable_redirects
-    servers {
+    servers :8081 {
         trusted_proxies static 172.29.232.20
         client_ip_headers CF-Connecting-IP
+    }
+    servers :8082 {
+        trusted_proxies static 172.29.232.21
+        trusted_proxies_strict
+        client_ip_headers X-Forwarded-For
     }
 }
 
@@ -45,6 +50,18 @@ https://localhost {
 http://{$PREVIEW_HOST}:8081 {
     @tunnel remote_ip 172.29.232.20
     handle @tunnel {
+        @http not header X-Forwarded-Proto https
+        redir @http https://{host}{uri} 308
+        import application
+    }
+    respond 403
+}
+
+http://{$PREVIEW_HOST}:8082 {
+    @ssh remote_ip 172.29.232.21
+    handle @ssh {
+        @http not header X-Forwarded-Proto https
+        redir @http https://{host}{uri} 308
         import application
     }
     respond 403

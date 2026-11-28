@@ -22,3 +22,13 @@ services:
       proxy:
         ipv4_address: 172.29.232.20
       public:
+  ssh_tunnel:
+    image: rabotyagi-preview-ssh-tunnel:local
+    build:
+      context: ./scripts/tunnel
+    profiles: [public]
+    restart: "no"
+    networks:
+      proxy:
+        ipv4_address: 172.29.232.21
+      public:

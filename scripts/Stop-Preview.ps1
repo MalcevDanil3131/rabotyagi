@@ -1,6 +1,6 @@
 #requires -Version 7.2
 $ErrorActionPreference = 'Stop'
-foreach ($name in @('tunnel', 'frontend', 'api', 'postgres')) {
+foreach ($name in @('ssh_tunnel', 'tunnel', 'frontend', 'api', 'postgres')) {
     $id = "rabotyagi-preview-$name-1"
     $project = & docker inspect $id --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>$null
     if ($LASTEXITCODE -ne 0) { continue }
