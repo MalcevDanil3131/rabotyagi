@@ -201,6 +201,8 @@ export function ReportForm({
           }
         }}
       >
+        {order.status === 'rework' && order.report?.feedback && <p className="notice">Замечание клиента — {order.report.feedback}</p>}
+        <p className="form-note">Опишите выполненные работы и результат проверки. Сверьте отчёт с согласованным составом работ перед отправкой клиенту.</p>
         <label>
           Что было сделано?
           <textarea
@@ -241,6 +243,7 @@ export function ReportForm({
         <div>
           <span className="field-label">Фото результата</span>
           <p className="muted">До 4 фотографий · JPG, PNG, WebP · до 10 МБ каждая</p>
+          <p className="form-note">Снимайте при хорошем освещении, проверьте резкость. По возможности покажите общий вид результата и важные соединения или крепления крупным планом. Выбирайте кадры без личных документов и посторонних людей.</p>
           <div className="photo-grid editable">
             {photos.map((photo) => (
               <div key={photo.id}>

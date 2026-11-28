@@ -32,4 +32,5 @@ tests/
 .pnpm-store/
 .tools/
 .backups/
+**/*.docx
 !.dockerignore

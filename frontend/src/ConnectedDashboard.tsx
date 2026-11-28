@@ -23,6 +23,8 @@ import { api, ApiError, photoUrl } from './api';
 import type { Account, Address, ApiOrder, ApiWorker, ApiUser, ApiMessage, ApiStatus, OrderListQuery } from './api';
 import { Avatar, Badge, Dialog, Empty, OrdersTable, SearchField } from './components';
 import { CreateOrder, ReportForm } from './OrderDialogs';
+import { WorkflowFaq } from './WorkflowFaq';
+import { orderGuidance } from './orderGuidance';
 import { OrderHistory } from './OrderHistory';
 import { ReassignExecutorForm } from './ReassignExecutorForm';
 import { OrderPrice } from './OrderPrice';
@@ -626,6 +628,7 @@ export default function ConnectedDashboard({
               </div>
             </section>
           )}
+          <WorkflowFaq />
         </main>
       </div>
       <nav className="mobile-nav connected-mobile" aria-label="Мобильная навигация">
@@ -819,6 +822,7 @@ function LiveDetails({
   const worker = roles.includes('Worker');
   const mine = order.executorId === account.id;
   const canAccept = canReviewWork(order, account.id);
+  const guidance = orderGuidance(order, account);
   useEffect(() => {
     let active = true;
     async function load() {
@@ -861,6 +865,7 @@ function LiveDetails({
         {refreshError && <p className="error" role="alert">{refreshError} Действия временно недоступны до обновления карточки.</p>}
         <button className="button secondary" disabled={refreshing} onClick={onRefresh}>{refreshing ? 'Обновляем…' : 'Обновить карточку'}</button>
         <Badge status={statusMap[order.status]} />
+        {guidance && <p className="notice" aria-label="Следующий шаг">{guidance}</p>}
         <div className="detail-facts">
           <div>
             <MapPin size={19} />
@@ -1028,6 +1033,7 @@ function LiveDetails({
                 required
                 maxLength={2000}
               />
+              <p className="form-note">Укажите конкретный недостаток и ожидаемый результат. Мастер увидит замечание и сможет отправить исправленный отчёт.</p>
             </label>
             <button className="button secondary" disabled={busy || !feedback.trim()}>
               Вернуть на доработку

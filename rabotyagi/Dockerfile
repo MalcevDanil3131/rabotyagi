@@ -9,7 +9,7 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["rabotyagi/rabotyagi.csproj", "rabotyagi/"]
 RUN dotnet restore "rabotyagi/rabotyagi.csproj"
-COPY . .
+COPY rabotyagi/ rabotyagi/
 WORKDIR "/src/rabotyagi"
 RUN dotnet build "./rabotyagi.csproj" -c $BUILD_CONFIGURATION -o /app/build
 

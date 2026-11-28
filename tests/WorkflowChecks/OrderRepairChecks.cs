@@ -78,18 +78,37 @@ internal static class OrderRepairChecks
         db.OrderPhotos.Add(old); await db.SaveChangesAsync();
         var oldPath = Path.Combine(uploads, old.FileName);
         await File.WriteAllBytesAsync(oldPath, Png);
-        using (var locked = new FileStream(oldPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        FileStream? locked = null;
+        if (OperatingSystem.IsWindows())
+            locked = new FileStream(oldPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        else
+        {
+            // Unix can unlink an open file. A directory occupying this exact retired
+            // filename produces a real deletion error without blocking new uploads.
+            File.Move(oldPath, oldPath + ".held");
+            Directory.CreateDirectory(oldPath);
+        }
+        try
         {
             using var form = new MultipartFormDataContent();
             form.Add(new StringContent("Corrected report with a new photo"), "Summary");
             foreach (var field in new[] { "WorkDone", "WorkplaceClean", "ClientInformed" }) form.Add(new StringContent("true"), field);
             form.Add(new ByteArrayContent(Png), "Photos", "new.png");
             using var response = await worker.PostAsync($"order/{reported.Id}/report", form);
-            check(response.StatusCode == HttpStatusCode.OK, "locked retired photo does not turn a committed report into HTTP 500");
+            check(response.StatusCode == HttpStatusCode.OK, "retired photo cleanup failure does not turn a committed report into HTTP 500");
             check((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == reported.Id)).Status == EOrderStatus.WorkFinished
                 && await db.OrderHistoryEvents.CountAsync(x => x.OrderId == reported.Id && x.EventType == EOrderHistoryEventType.ReportSubmitted) == 1,
                 "report, replacement photo and history remain committed after cleanup failure");
             check(File.Exists(Path.Combine(uploads, ".cleanup", old.FileName + ".pending")), "failed cleanup is recorded durably in uploads volume");
+        }
+        finally
+        {
+            locked?.Dispose();
+            if (!OperatingSystem.IsWindows())
+            {
+                Directory.Delete(oldPath);
+                File.Move(oldPath + ".held", oldPath);
+            }
         }
         await cleanup.RetryPendingAsync();
         check(!File.Exists(oldPath) && !File.Exists(Path.Combine(uploads, ".cleanup", old.FileName + ".pending")), "retired photo is deleted when retry succeeds");

@@ -262,6 +262,24 @@ try
         orderId = id,
         status = "completed"
     }, "PATCH");
+    foreach (var actor in new[] { client, loser })
+        await Status(actor, "user", HttpStatusCode.Forbidden, null, "GET");
+    await Status(client, "worker/availability", HttpStatusCode.Forbidden, new { hours = 4 }, "PUT");
+    var historyBeforeDeniedReports = (await Json(client, $"order/{id}/history")).GetArrayLength();
+    foreach (var (actor, expected) in new[] { (client, HttpStatusCode.Forbidden), (loser, HttpStatusCode.Forbidden), (anonymous, HttpStatusCode.Unauthorized) })
+    {
+        using var deniedReport = new MultipartFormDataContent();
+        deniedReport.Add(new StringContent("Unauthorized report fixture"), "Summary");
+        deniedReport.Add(new StringContent("true"), "WorkDone");
+        deniedReport.Add(new StringContent("true"), "WorkplaceClean");
+        deniedReport.Add(new StringContent("true"), "ClientInformed");
+        deniedReport.Add(new ByteArrayContent(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=")), "Photos", "report.png");
+        using var deniedResponse = await actor.PostAsync($"order/{id}/report", deniedReport);
+        Check(deniedResponse.StatusCode == expected, "client, unassigned worker and anonymous cannot submit an executor report");
+    }
+    Check((await Json(client, $"order/{id}")).GetProperty("status").GetString() == "inProgress"
+        && (await Json(client, $"order/{id}/history")).GetArrayLength() == historyBeforeDeniedReports,
+        "denied reports leave order status and history unchanged");
     async Task Report(bool valid)
     {
         using var form = new MultipartFormDataContent();
