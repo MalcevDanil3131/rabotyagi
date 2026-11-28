@@ -8,6 +8,8 @@ volumes этого проекта. Основной Compose и его данны
 
 ## Локальный стенд
 
+Двойной щелчок `Start-Preview.cmd` или команда:
+
 ```powershell
 pwsh -NoProfile -File scripts/Start-Preview.ps1
 ```
@@ -35,7 +37,7 @@ pwsh -NoProfile -File scripts/Copy-PreviewPassword.ps1
 
 ## Временный внешний адрес
 
-Двойной щелчок `Start-Preview.cmd` запускает этот же отдельный стенд и запрашивает
+Двойной щелчок `Start-PublicPreview.cmd` запускает этот же отдельный стенд и запрашивает
 временный HTTPS-адрес. Эквивалентная команда:
 
 ```powershell

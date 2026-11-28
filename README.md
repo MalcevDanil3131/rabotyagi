@@ -15,7 +15,8 @@ Entity Framework Core, ASP.NET Identity и PostgreSQL 15.
 <http://127.0.0.1:3001/>. В нём доступны учебные аккаунты и примеры этапов заявки.
 Демо предназначено для локального показа.
 
-Для отдельного стенда с обычной регистрацией и production-настройками:
+Для отдельного стенда с обычной регистрацией и production-настройками откройте
+`Start-Preview.cmd` либо выполните:
 
 ```powershell
 pwsh -NoProfile -File scripts/Start-Preview.ps1
