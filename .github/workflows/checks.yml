@@ -43,3 +43,4 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build tests/WorkflowChecks -clp:ErrorsOnly
       - run: dotnet tests/WorkflowChecks/bin/Debug/net10.0/WorkflowChecks.dll
+      - run: pwsh -NoProfile -File tests/PreviewTunnelChecks.ps1

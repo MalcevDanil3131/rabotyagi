@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $runtime = Join-Path $repo '.tools/preview-runtime'
 $url = if ($Local) { 'https://localhost:3443' } else { (Get-Content -LiteralPath (Join-Path $runtime 'url.txt') -Raw).Trim() }
-if (-not $Local -and $url -cnotmatch '^https://[a-z0-9-]+\.trycloudflare\.com$') { throw 'Start the public preview first.' }
+if (-not $Local -and $url -cnotmatch '^https://[a-z0-9-]+\.(?:trycloudflare\.com|(?:app\.)?lhr\.life|localhost\.run)$') { throw 'Start the public preview first.' }
 $container = docker inspect rabotyagi-preview-api-1 | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $container[0].Config.Labels.'com.docker.compose.project' -cne 'rabotyagi-preview' -or
     ($container[0].Config.Env -join "`n") -notmatch 'Database=rabotyagi_preview;') { throw 'Preview isolation check failed.' }

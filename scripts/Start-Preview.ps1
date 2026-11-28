@@ -1,8 +1,11 @@
 #requires -Version 7.2
 [CmdletBinding()]
-param([switch]$Public, [switch]$SkipBuild, [switch]$NoBrowser, [ValidateSet('', 'us')][string]$TunnelRegion = '')
+param([switch]$Public, [switch]$SkipBuild, [switch]$NoBrowser,
+    [ValidateSet('LocalhostRun', 'Cloudflare')][string]$TunnelProvider = 'LocalhostRun',
+    [ValidateSet('', 'us')][string]$TunnelRegion = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $PSScriptRoot 'PreviewTunnel.psm1') -Force
 $runtime = Join-Path $repo '.tools/preview-runtime'
 $null = New-Item -ItemType Directory -Path $runtime -Force
 $emptyEnv = Join-Path $runtime 'empty.env'
@@ -70,18 +73,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect the isolated preview accounts.' }
     if (($count -join '').Trim() -eq '0') { Compose @('run', '--rm', 'bootstrap') 'bootstrap.log' }
     if ($Public) {
-        Compose @('up', '-d', '--no-deps', 'tunnel') 'tunnel-start.log'
+        $tunnelService = if ($TunnelProvider -eq 'LocalhostRun') { 'ssh_tunnel' } else { 'tunnel' }
+        $otherTunnel = if ($TunnelProvider -eq 'LocalhostRun') { 'tunnel' } else { 'ssh_tunnel' }
+        Compose @('stop', $otherTunnel)
+        if ($TunnelProvider -eq 'LocalhostRun') { Compose @('build', 'ssh_tunnel') 'tunnel-build.log' }
+        Compose @('up', '-d', '--no-deps', $tunnelService) 'tunnel-start.log'
+        $tunnelId = (& docker @compose ps -q $tunnelService).Trim()
+        $startedAt = (& docker inspect $tunnelId --format '{{.State.StartedAt}}').Trim()
         $url = $null
         for ($i=0; $i -lt 45; $i++) {
-            $logs = & docker @compose logs --no-color tunnel 2>&1
-            $tunnelMatches = [regex]::Matches(($logs -join "`n"), 'https://[a-z0-9-]+\.trycloudflare\.com')
-            if ($tunnelMatches.Count -gt 0) { $url = $tunnelMatches[$tunnelMatches.Count - 1].Value; break }
+            $logs = & docker @compose logs --no-color --since $startedAt $tunnelService 2>&1
+            $url = Get-PreviewTunnelUrl -Lines @($logs | ForEach-Object { [string]$_ }) -Provider $TunnelProvider
+            if ($url) { break }
             Start-Sleep -Seconds 1
         }
         if (-not $url) { throw 'A public tunnel address was not issued. See the tunnel logs.' }
         $env:PREVIEW_HOST = ([Uri]$url).Host
     } else {
-        Compose @('stop', 'tunnel')
+        Compose @('stop', 'tunnel', 'ssh_tunnel')
         $url = 'https://localhost:3443'
     }
     Compose @('up', '-d', '--wait', '--wait-timeout', '180', 'api', 'frontend') 'start.log'
@@ -110,7 +119,7 @@ try {
     if (-not $NoBrowser) { Start-Process $url }
 } catch {
     # Never leave the public tunnel pointing at a half-configured deployment.
-    if ($owned -and $saved.Count -gt 0) { & docker @compose stop tunnel *> $null }
+    if ($owned -and $saved.Count -gt 0) { & docker @compose stop tunnel ssh_tunnel *> $null }
     throw
 } finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
