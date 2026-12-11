@@ -36,6 +36,8 @@ pgdata/
 # Test results
 TestResults/
 coverage/
+e2e/test-results/
+e2e/playwright-report/
 
 
 /rabotyagi/appsettings.json
