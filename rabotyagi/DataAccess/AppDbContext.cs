@@ -23,6 +23,8 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
     {
         get; set;
     }
+    public DbSet<OrderPhotoContent> OrderPhotoContents { get; set; }
+    public DbSet<PersistedSessionKey> PersistedSessionKeys { get; set; }
     public DbSet<OrderMessage> OrderMessages
     {
         get; set;
@@ -40,6 +42,9 @@ public class AppDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
         modelBuilder.Entity<OrderHistoryEvent>().HasIndex(x => new { x.OrderId, x.OccurredAt, x.Id });
         modelBuilder.Entity<OrderHistoryEvent>().HasOne(x => x.Order).WithMany()
             .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<OrderPhotoContent>().HasKey(x => x.PhotoId);
+        modelBuilder.Entity<OrderPhotoContent>().HasOne(x => x.Photo).WithOne()
+            .HasForeignKey<OrderPhotoContent>(x => x.PhotoId).OnDelete(DeleteBehavior.Cascade);
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)

@@ -13,6 +13,7 @@ namespace rabotyagi.API.Features.Order;
 public class OrderService(AppDbContext dbContext, ClaimsPrincipalUtils claimsPrincipal, IConfiguration configuration, PhotoFileCleanup photoCleanup)
 {
     private string UploadPath => configuration["Uploads:Path"] ?? Path.Combine(AppContext.BaseDirectory, "uploads");
+    private bool StoresPhotosInDatabase => configuration.GetValue<bool>("Uploads:StoreInDatabase");
     private bool IsAdmin => claimsPrincipal.IsAdminRole || claimsPrincipal.IsSuperAdmin;
     private bool IsDispatcher => claimsPrincipal.IsDispatcher || claimsPrincipal.IsSuperAdmin;
     private bool IsStaff => IsAdmin || IsDispatcher;
@@ -323,7 +324,8 @@ public class OrderService(AppDbContext dbContext, ClaimsPrincipalUtils claimsPri
             else
                 return response.WithStatusCode(HttpStatusCode.BadRequest).WithErrorMsg("Поддерживаются только JPG, PNG и WebP.");
         }
-        Directory.CreateDirectory(UploadPath);
+        var databaseStorage = StoresPhotosInDatabase;
+        if (!databaseStorage) Directory.CreateDirectory(UploadPath);
         var added = new List<OrderPhoto>();
         var removed = order.Photos.Except(kept).ToList();
         var saved = false;
@@ -333,10 +335,20 @@ public class OrderService(AppDbContext dbContext, ClaimsPrincipalUtils claimsPri
             {
                 var photo = new OrderPhoto { OrderId = orderId, OriginalName = Path.GetFileName(dto.Photos[i].FileName), ContentType = types[i].ContentType };
                 photo.FileName = photo.Id + types[i].Extension;
-                added.Add(photo);
-                await using var stream = File.Create(Path.Combine(UploadPath, photo.FileName));
-                await dto.Photos[i].CopyToAsync(stream);
-                dbContext.OrderPhotos.Add(photo);
+                if (databaseStorage)
+                {
+                    var bytes = new byte[checked((int)dto.Photos[i].Length)];
+                    await using var stream = dto.Photos[i].OpenReadStream();
+                    await stream.ReadExactlyAsync(bytes);
+                    dbContext.OrderPhotoContents.Add(new OrderPhotoContent { Photo = photo, Bytes = bytes });
+                }
+                else
+                {
+                    added.Add(photo);
+                    await using var stream = File.Create(Path.Combine(UploadPath, photo.FileName));
+                    await dto.Photos[i].CopyToAsync(stream);
+                    dbContext.OrderPhotos.Add(photo);
+                }
             }
             dbContext.OrderPhotos.RemoveRange(removed);
             order.ReportSummary = dto.Summary.Trim();
@@ -360,8 +372,9 @@ public class OrderService(AppDbContext dbContext, ClaimsPrincipalUtils claimsPri
         }
         finally
         {
-            foreach (var photo in saved ? removed : added)
-                await photoCleanup.DeleteOrDeferAsync(photo.FileName);
+            if (!databaseStorage)
+                foreach (var photo in saved ? removed : added)
+                    await photoCleanup.DeleteOrDeferAsync(photo.FileName);
         }
         return response.WithStatusCode(HttpStatusCode.OK);
     }
@@ -397,9 +410,21 @@ public class OrderService(AppDbContext dbContext, ClaimsPrincipalUtils claimsPri
         if (!await VisibleOrders().AnyAsync(x => x.Id == orderId))
             return response.WithStatusCode(HttpStatusCode.NotFound).WithErrorMsg("Фото недоступно.");
         var photo = await dbContext.OrderPhotos.FirstOrDefaultAsync(x => x.Id == photoId && x.OrderId == orderId);
-        if (photo == null || !File.Exists(Path.Combine(UploadPath, photo.FileName)))
+        if (photo == null)
             return response.WithStatusCode(HttpStatusCode.NotFound).WithErrorMsg("Фото не найдено.");
-        return response.WithStatusCode(HttpStatusCode.OK).WithFile(await File.ReadAllBytesAsync(Path.Combine(UploadPath, photo.FileName)), photo.OriginalName, photo.ContentType);
+        var bytes = StoresPhotosInDatabase
+            ? await dbContext.OrderPhotoContents.Where(x => x.PhotoId == photo.Id).Select(x => x.Bytes).SingleOrDefaultAsync()
+            : await ReadLocalPhoto(photo.FileName);
+        return bytes is null
+            ? response.WithStatusCode(HttpStatusCode.NotFound).WithErrorMsg("Фото не найдено.")
+            : response.WithStatusCode(HttpStatusCode.OK).WithFile(bytes, photo.OriginalName, photo.ContentType);
+    }
+
+    private async Task<byte[]?> ReadLocalPhoto(string fileName)
+    {
+        try { return await File.ReadAllBytesAsync(Path.Combine(UploadPath, fileName)); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
     }
 
     public async Task<ApiResponse<List<OrderMessageDto>>> GetMessages(Guid orderId)

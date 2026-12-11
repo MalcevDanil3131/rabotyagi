@@ -72,6 +72,33 @@ internal static class OrderRepairChecks
         cleanupServices.AddSingleton<PhotoFileCleanup>();
         await using var cleanupProvider = cleanupServices.BuildServiceProvider();
         var cleanup = cleanupProvider.GetRequiredService<PhotoFileCleanup>();
+        var storedOrder = await Fresh(EOrderStatus.Rework);
+        var databaseStorage = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Uploads:StoreInDatabase"] = "true",
+            ["Uploads:Path"] = Path.Combine(uploads, "database-only")
+        }).Build();
+        await using (var photoDb = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options))
+        {
+            var service = new OrderService(photoDb, claims, databaseStorage, cleanup);
+            using var png = new MemoryStream(Png);
+            var formFile = new FormFile(png, 0, png.Length, "Photos", "cloud.png");
+            await service.SubmitReport(storedOrder.Id, new SubmitReportDto
+            {
+                Summary = "Cloud photo report fixture", WorkDone = true, WorkplaceClean = true, ClientInformed = true,
+                Photos = [formFile]
+            });
+        }
+        var storedPhoto = await db.OrderPhotoContents.AsNoTracking().Include(x => x.Photo)
+            .SingleAsync(x => x.Photo.OrderId == storedOrder.Id);
+        check(storedPhoto.Bytes.SequenceEqual(Png) && !Directory.Exists(databaseStorage["Uploads:Path"]!),
+            "database report photo persists independently of the local uploads directory");
+        check((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == storedOrder.Id)).Status == EOrderStatus.WorkFinished
+            && await db.OrderHistoryEvents.AnyAsync(x => x.OrderId == storedOrder.Id && x.EventType == EOrderHistoryEventType.ReportSubmitted),
+            "database photo, report status and history are committed together");
+        await db.OrderPhotos.Where(x => x.Id == storedPhoto.PhotoId).ExecuteDeleteAsync();
+        check(!await db.OrderPhotoContents.AnyAsync(x => x.PhotoId == storedPhoto.PhotoId),
+            "deleting photo metadata also removes its stored bytes");
         var reported = await Fresh(EOrderStatus.Rework);
         var old = new OrderPhoto { OrderId = reported.Id, OriginalName = "old.png", ContentType = "image/png" };
         old.FileName = old.Id + ".png";

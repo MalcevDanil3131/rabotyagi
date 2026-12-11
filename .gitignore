@@ -1,6 +1,8 @@
 bin/
 obj/
 .tools/
+/deploy/appwrite/.next/
+/deploy/appwrite/public/
 .demo/
 /packages/
 riderModule.iml

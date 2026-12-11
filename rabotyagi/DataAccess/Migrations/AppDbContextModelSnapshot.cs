@@ -423,6 +423,37 @@ namespace rabotyagi.DataAccess.Migrations
                     b.ToTable("OrderPhotos");
                 });
 
+            modelBuilder.Entity("rabotyagi.DataAccess.Entities.OrderPhotoContent", b =>
+                {
+                    b.Property<Guid>("PhotoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("PhotoId");
+
+                    b.ToTable("OrderPhotoContents");
+                });
+
+            modelBuilder.Entity("rabotyagi.DataAccess.Entities.PersistedSessionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PersistedSessionKeys");
+                });
+
             modelBuilder.Entity("rabotyagi.DataAccess.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -627,6 +658,17 @@ namespace rabotyagi.DataAccess.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("rabotyagi.DataAccess.Entities.OrderPhotoContent", b =>
+                {
+                    b.HasOne("rabotyagi.DataAccess.Entities.OrderPhoto", "Photo")
+                        .WithOne()
+                        .HasForeignKey("rabotyagi.DataAccess.Entities.OrderPhotoContent", "PhotoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Photo");
                 });
 
             modelBuilder.Entity("rabotyagi.DataAccess.Entities.User", b =>

@@ -52,6 +52,7 @@ var connectionString =
     builder.Configuration.GetConnectionString(demo.Enabled ? "DemoConnection" : builder.Environment.IsDevelopment()
         ? "DefaultConnection"
         : "ProductionConnection");
+var cloudProxyKey = builder.AddCloudPreview(connectionString, demo.Enabled);
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -114,12 +115,13 @@ builder.Services.AddScoped<AddressService>();
 builder.Services.AddScoped<WorkerService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddHttpContextAccessor();
-if (builder.Configuration["DataProtection:Path"] is { } keyPath)
+if (cloudProxyKey is null && builder.Configuration["DataProtection:Path"] is { } keyPath)
     builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyPath));
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 
 var app = builder.Build();
 if (trustedProxies.Length > 0) app.UseForwardedHeaders();
+if (cloudProxyKey is not null) app.UseCloudPreviewProxy(cloudProxyKey);
 
 if (demo.Enabled || app.Environment.IsDevelopment())
 {
